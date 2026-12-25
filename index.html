@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bean &amp; Bolt order intake</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --ink: #2b211c;
+    --muted: #6b5d54;
+    --line: #ddd5cd;
+    --page: #f7f5f2;
+    --surface: #ffffff;
+    --accent: #7a3b1d;
+    --accent-dark: #5e2c14;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 860px; margin: 0 auto; padding: 32px 20px 64px; }
+  h1 { margin: 0 0 32px; font-size: 1.75rem; line-height: 1.2; }
+  h2 { margin: 0 0 12px; font-size: 1.2rem; }
+  section { margin-bottom: 40px; }
+
+  .table-wrap {
+    overflow-x: auto;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+  }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 14px; text-align: left; white-space: nowrap; }
+  th { color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+  td { border-top: 1px solid var(--line); }
+  .number { text-align: right; font-variant-numeric: tabular-nums; }
+
+  label { display: block; margin-bottom: 6px; font-weight: 600; }
+  input, textarea {
+    display: block;
+    width: 100%;
+    margin-bottom: 18px;
+    padding: 10px 12px;
+    border: 1px solid #94867b;
+    border-radius: 6px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+  }
+  input { max-width: 380px; }
+  textarea { min-height: 170px; resize: vertical; }
+  .submit {
+    padding: 10px 24px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--accent);
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .submit:hover { background: var(--accent-dark); }
+  :focus-visible { outline: 3px solid #d08a5f; outline-offset: 2px; }
+  #result { margin: 16px 0 0; min-height: 1.5em; }
+
+  .hint { margin: 0 0 12px; color: var(--muted); }
+  #samples { margin: 0; padding: 0; list-style: none; }
+  #samples li + li { margin-top: 8px; }
+  .sample {
+    display: block;
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .sample:hover { border-color: var(--accent); }
+  .sample-meta { display: block; color: var(--muted); font-size: 0.875rem; }
+  .sample-meta strong { color: var(--ink); }
+  .error { color: #a32018; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bean &amp; Bolt order intake</h1>
+
+  <section aria-labelledby="order-heading">
+    <h2 id="order-heading">New order</h2>
+    <form id="order-form">
+      <label for="customer">Customer name</label>
+      <input id="customer" name="customer" type="text" autocomplete="off" dir="auto">
+      <label for="message">Order message</label>
+      <textarea id="message" name="message" dir="auto"></textarea>
+      <button class="submit" type="submit">Submit</button>
+      <p id="result" role="status"></p>
+    </form>
+  </section>
+
+  <section aria-labelledby="samples-heading">
+    <h2 id="samples-heading">Sample messages</h2>
+    <p class="hint">Click a message to copy it into the order form.</p>
+    <ul id="samples"><li>Loading…</li></ul>
+  </section>
+
+  <section aria-labelledby="catalog-heading">
+    <h2 id="catalog-heading">Catalog</h2>
+    <div class="table-wrap">
+      <table aria-labelledby="catalog-heading">
+        <thead>
+          <tr>
+            <th scope="col">SKU</th>
+            <th scope="col">Name</th>
+            <th scope="col">Roast</th>
+            <th scope="col">Bag size</th>
+            <th scope="col" class="number">Price (ILS)</th>
+          </tr>
+        </thead>
+        <tbody id="catalog"><tr><td colspan="5">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+  const catalogBody = document.getElementById("catalog");
+  const samplesList = document.getElementById("samples");
+  const form = document.getElementById("order-form");
+  const customerInput = document.getElementById("customer");
+  const messageInput = document.getElementById("message");
+  const result = document.getElementById("result");
+
+  // Text is always set with textContent, so file contents are never run as HTML.
+  function element(tag, text, className) {
+    const node = document.createElement(tag);
+    if (text !== undefined) node.textContent = text;
+    if (className) node.className = className;
+    return node;
+  }
+
+  async function loadJson(file) {
+    const response = await fetch(file);
+    if (!response.ok) throw new Error(`${file}: HTTP ${response.status}`);
+    return response.json();
+  }
+
+  function showCatalog(items) {
+    catalogBody.replaceChildren(...items.map((item) => {
+      const row = element("tr");
+      row.append(
+        element("td", item.sku),
+        element("td", item.name),
+        element("td", item.roast),
+        element("td", item.bag),
+        element("td", item.price, "number")
+      );
+      return row;
+    }));
+  }
+
+  function showSamples(samples) {
+    samplesList.replaceChildren(...samples.map((sample) => {
+      const button = element("button", undefined, "sample");
+      button.type = "button";
+
+      const meta = element("span", undefined, "sample-meta");
+      meta.append(
+        element("strong", sample.customer),
+        ` · ${sample.channel} · ${sample.received_at.replace("T", " ")}`
+      );
+      const message = element("span", sample.message);
+      message.dir = "auto";
+      button.append(meta, message);
+
+      button.addEventListener("click", () => {
+        customerInput.value = sample.customer;
+        messageInput.value = sample.message;
+        result.textContent = "";
+        messageInput.focus();
+      });
+
+      const row = element("li");
+      row.append(button);
+      return row;
+    }));
+  }
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    result.textContent = "Order processing is connected in Session 2.";
+  });
+
+  loadJson("catalog.json").then(showCatalog).catch((error) => {
+    console.error(error);
+    const cell = element("td", "Could not load catalog.json. Open this page through the local web server.", "error");
+    cell.colSpan = 5;
+    const row = element("tr");
+    row.append(cell);
+    catalogBody.replaceChildren(row);
+  });
+
+  loadJson("sample-orders.json").then(showSamples).catch((error) => {
+    console.error(error);
+    samplesList.replaceChildren(
+      element("li", "Could not load sample-orders.json. Open this page through the local web server.", "error")
+    );
+  });
+</script>
+</body>
+</html>
